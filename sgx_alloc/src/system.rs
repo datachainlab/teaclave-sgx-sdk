@@ -32,11 +32,20 @@ const MIN_ALIGN: usize = 16;
 
 pub struct System;
 
+// `Layout::dangling()` is an unstable API that was renamed to `dangling_ptr()`
+// when it was stabilized in Rust 1.95; inline the equivalent so this crate
+// builds on toolchains both before and after the rename.
+#[inline]
+fn dangling(layout: Layout) -> NonNull<u8> {
+    // SAFETY: layout alignment is always non-zero
+    unsafe { NonNull::new_unchecked(layout.align() as *mut u8) }
+}
+
 impl System {
     #[inline]
     fn alloc_impl(&self, layout: Layout, zeroed: bool) -> Result<NonNull<[u8]>, AllocError> {
         match layout.size() {
-            0 => Ok(NonNull::slice_from_raw_parts(layout.dangling(), 0)),
+            0 => Ok(NonNull::slice_from_raw_parts(dangling(layout), 0)),
             // SAFETY: `layout` is non-zero in size,
             size => unsafe {
                 let raw_ptr = if zeroed {
@@ -159,7 +168,7 @@ unsafe impl Allocator for System {
             // SAFETY: conditions must be upheld by the caller
             0 => {
                 Allocator::deallocate(&self, ptr, old_layout);
-                Ok(NonNull::slice_from_raw_parts(new_layout.dangling(), 0))
+                Ok(NonNull::slice_from_raw_parts(dangling(new_layout), 0))
             }
 
             // SAFETY: `new_size` is non-zero. Other conditions must be upheld by the caller
